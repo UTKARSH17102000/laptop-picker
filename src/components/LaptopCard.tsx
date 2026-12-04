@@ -3,23 +3,23 @@ import type { Laptop } from '../types';
 import { fitLabel, inr, reviewTone, type Scored } from '../lib/scoring';
 
 interface Props {
-  s: Scored;
+  result: Scored;
   isTop?: boolean;
   selected: boolean;
   onCompare: () => void;
 }
 
-export function LaptopCard({ s, isTop, selected, onCompare }: Props) {
+export function LaptopCard({ result, isTop, selected, onCompare }: Props) {
   const [open, setOpen] = useState(false);
-  const l = s.laptop;
-  const fit = fitLabel(s.fit);
+  const l = result.laptop;
+  const fit = fitLabel(result.fit);
   const tone = reviewTone(l.review);
 
   return (
     <article className={`card ${selected ? 'selected' : ''} ${l.stock === 'no' ? 'dim' : ''}`}>
       <div className="card-top">
         {isTop && <span className="badge top">Top pick for you</span>}
-        <span className={`badge fit ${fit.tone}`} title={`Fit score ${s.fit}/100`}>
+        <span className={`badge fit ${fit.tone}`} title={`Fit score ${result.fit}/100`}>
           {fit.label}
         </span>
         {l.stock === 'no' && <span className="badge out">Out of stock</span>}
@@ -35,21 +35,21 @@ export function LaptopCard({ s, isTop, selected, onCompare }: Props) {
         </span>
       </div>
 
-      <div className="meter" aria-label={`Fit ${s.fit} out of 100`}>
-        <span style={{ width: `${s.fit}%` }} className={fit.tone} />
+      <div className="meter" aria-label={`Fit ${result.fit} out of 100`}>
+        <span style={{ width: `${result.fit}%` }} className={fit.tone} />
       </div>
 
-      {s.pros.length > 0 && (
+      {result.pros.length > 0 && (
         <ul className="pros" aria-label="Why it fits you">
-          {s.pros.map((p) => (
+          {result.pros.map((p) => (
             <li key={p}>{p}</li>
           ))}
         </ul>
       )}
 
-      {s.cons.length > 0 && (
+      {result.cons.length > 0 && (
         <ul className="cons" aria-label="Watch out for">
-          {s.cons.map((c) => (
+          {result.cons.map((c) => (
             <li key={c.text} className={c.level}>
               {c.text}
             </li>
@@ -77,29 +77,39 @@ export function LaptopCard({ s, isTop, selected, onCompare }: Props) {
   );
 }
 
+/** Formats a value with `fmt`, or returns null if the seller didn't list it. */
+function show<T>(value: T | null, fmt: (v: T) => string = String): string | null {
+  return value === null || value === '' ? null : fmt(value);
+}
+
+const storageText = (gb: number) => (gb >= 1024 ? `${gb / 1024} TB` : `${gb} GB`);
+const warrantyText = (months: number) =>
+  months % 12 === 0 ? `${months / 12} year${months > 12 ? 's' : ''}` : `${months} months`;
+
 function Specs({ l }: { l: Laptop }) {
-  const rows: [string, string | number | null][] = [
-    ['Processor', l.cpu],
-    ['Graphics', l.gpu],
-    ['Memory (RAM)', l.ramGb && `${l.ramGb} GB`],
-    ['Storage', l.storageGb && (l.storageGb >= 1024 ? `${l.storageGb / 1024} TB` : `${l.storageGb} GB`)],
-    ['Screen', l.screenIn && `${l.screenIn}" · ${l.refreshHz}Hz`],
-    ['Weight', l.weightKg && `${l.weightKg} kg`],
-    ['Battery', l.batteryHrs && `~${l.batteryHrs} hrs`],
-    ['Software', l.os],
-    ['Ports', l.ports],
-    ['Backlit keys', l.backlit === null ? null : l.backlit ? 'Yes' : 'No'],
-    ['Warranty', l.warrantyMonths && `${l.warrantyMonths / 12} year${l.warrantyMonths > 12 ? 's' : ''}`],
-    ['Released', l.releaseYear],
-    ['Colour', l.colour],
-    ['SKU', l.sku],
+  const rows: [string, string | null][] = [
+    ['Processor', show(l.cpu)],
+    ['Graphics', show(l.gpu)],
+    ['Memory (RAM)', show(l.ramGb, (gb) => `${gb} GB`)],
+    ['Storage', show(l.storageGb, storageText)],
+    ['Screen', show(l.screenIn, (inch) => `${inch}" · ${l.refreshHz ?? 60}Hz`)],
+    ['Weight', show(l.weightKg, (kg) => `${kg} kg`)],
+    ['Battery', show(l.batteryHrs, (h) => `About ${h} hrs`)],
+    ['Software', show(l.os)],
+    ['Ports', show(l.ports)],
+    ['Backlit keys', show(l.backlit, (b) => (b ? 'Yes' : 'No'))],
+    ['Warranty', show(l.warrantyMonths, warrantyText)],
+    ['Released', show(l.releaseYear)],
+    ['Colour', show(l.colour)],
+    ['SKU', show(l.sku)],
   ];
+
   return (
     <dl className="specs">
-      {rows.map(([k, v]) => (
-        <div key={k}>
-          <dt>{k}</dt>
-          <dd>{v ?? <span className="muted">Not listed</span>}</dd>
+      {rows.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value ?? <span className="muted">Not listed</span>}</dd>
         </div>
       ))}
     </dl>

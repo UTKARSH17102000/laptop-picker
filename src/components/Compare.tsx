@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { UseCase } from '../types';
-import { compare, inr, type Scored } from '../lib/scoring';
+import { compare, inr, type CompareRow, type Scored } from '../lib/scoring';
 
 export function CompareTray({
   items,
@@ -64,13 +64,13 @@ export function CompareSheet({ a, b, useCase, onClose }: { a: Scored; b: Scored;
 
       <h3 className="cmp-section">What matters for you</h3>
       <Rows rows={matters} />
-      <h3 className="cmp-section muted">Also different</h3>
+      <h3 className="cmp-section muted">Everything else</h3>
       <Rows rows={rest} />
     </dialog>
   );
 }
 
-function Rows({ rows }: { rows: ReturnType<typeof compare>['rows'] }) {
+function Rows({ rows }: { rows: CompareRow[] }) {
   return (
     <div className="cmp-rows">
       {rows.map((r) => (

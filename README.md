@@ -40,14 +40,15 @@ The export is messy on purpose. All fixes happen in one place, the UI only ever 
 
 ### 2. Ranking that explains itself ([`src/lib/scoring.ts`](src/lib/scoring.ts))
 - Each laptop gets a **0–1 score on 9 dimensions**: speed, multitasking, storage, graphics, battery, weight, screen, buyer rating and price. These scores don't depend on the buyer.
-- The **use case sets the weights** (gaming: graphics 35%; travel: weight and battery 30% each; and so on). Fit = the weighted sum, shown on a 0–100 scale.
+- The **use case sets the weights** (gaming: graphics 45%; travel: weight and battery 30% each; and so on). Fit = the weighted sum, shown on a 0–100 scale.
 - **Every score comes with a sentence.** The "why" text is generated from the same numbers that set the rank, so the explanation can never drift away from the ranking.
 - **Ratings with few reviews are adjusted** using a Bayesian average (prior 4.2, weight 100). The Infinix rated 5★ from 2 reviews no longer beats laptops rated 4.2★ from 5,100.
 - **Price works two ways:** budget is a hard filter, and inside the budget, a cheaper laptop scores a little higher on value.
 - **Software warnings:** "No OS" (Windows costs extra) and ChromeOS (can't run most Windows apps) are things first-time buyers miss, so they're always listed. There's also an **"I need Windows apps"** option that hides these laptops.
 
 ### 3. Small touches that build trust
-- **"Worth stretching ₹X?"**: if a laptop up to 15% over budget scores clearly higher for this buyer (5+ points), it's offered separately. It never appears in the main list.
+- **"Worth spending ₹X more?"**: if a laptop up to 15% over budget scores clearly higher for this buyer (5+ points), it's offered separately. It never appears in the main list.
+- **Top pick** only goes to a laptop that is in stock and has no warning on its listing, so we never tell a first-time buyer to pick something risky.
 - **Out of stock** laptops stay visible, greyed out, but they never rank above something you can actually buy. "Stock unconfirmed" is labelled.
 - **Empty state:** if nothing fits the budget, it shows the cheapest price and offers a one-tap "Raise budget" button.
 - **Buyer quotes** are tagged as positive or negative by keyword, so "Trackpad is awful" shows up as a warning, not as praise.
@@ -78,5 +79,5 @@ src/
 2. **(1:00) Data first.** Open *About this data*: what was cleaned, what was hidden, and the contradictory listings that are flagged rather than deleted.
 3. **(1:30) Main flow.** Set ₹50k with Studies, then switch to Gaming and watch the ranking and reasons change. Point out the watch-outs (No OS, ChromeOS) and the reliability of ratings with few reviews.
 4. **(1:00) Compare on a phone-sized screen.** Pick two laptops, open the comparison: the verdict, then *what matters for you* first.
-5. **(0:30) Extras.** "Worth stretching?", the Windows option, the empty state.
+5. **(0:30) Extras.** "Worth spending more?", the Windows option, the empty state.
 6. **(0:30) Trade-offs and next steps.** Untested weights, unclear price/discount, a single-file build from a normal React codebase.

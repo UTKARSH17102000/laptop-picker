@@ -1,195 +1,155 @@
 import rawData from './products.json';
 import type { Flag, Laptop, Stock } from '../types';
 
-/**
- * The seller export is messy. Every fix is applied here, once, and logged so
- * the UI can be honest about what was changed ("About this data").
- *
- * Found in products.json:
- *  - price as number, "₹54,990", "Rs 64,990", or 0
- *  - ram/storage/weight sometimes nested under `specs`
- *  - weight sometimes in grams (1850)
- *  - screen as 15.6, "15.6 inch" or "39.6 cm"
- *  - in_stock as "yes" | "Yes" | "in_stock" | "no" | "unknown" | null
- *  - warranty as 12 or "1 year"; release_year as 2023 or "2023-08"
- *  - "Mac OS" vs "macOS"; CPU "i5 12th gen"
- *  - contradictory listings (ThinkPad with Apple M1 + macOS, Dell with macOS)
- */
+// The seller export mixes formats (prices as "₹54,990", weights in grams,
+// specs nested under `specs`, five spellings of "in stock" and so on).
+// Everything gets cleaned here once, so the rest of the app only deals with
+// one Laptop type. Each fix is counted so the UI can say what was changed.
 
-type Raw = Record<string, unknown> & { specs?: Record<string, unknown> };
+type RawLaptop = Record<string, unknown> & { specs?: Record<string, unknown> };
 
 const fixCounts = new Map<string, number>();
-const logFix = (msg: string) => fixCounts.set(msg, (fixCounts.get(msg) ?? 0) + 1);
+const logFix = (note: string) => fixCounts.set(note, (fixCounts.get(note) ?? 0) + 1);
 
-function toNum(v: unknown): number | null {
+function toNumber(v: unknown): number | null {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
-  if (typeof v === 'string') {
-    const m = v.replace(/,/g, '').match(/\d+(\.\d+)?/);
-    return m ? Number(m[0]) : null;
-  }
-  return null;
+  if (typeof v !== 'string') return null;
+  const match = v.replace(/,/g, '').match(/\d+(\.\d+)?/);
+  return match ? Number(match[0]) : null;
 }
 
-const toStr = (v: unknown): string | null =>
-  typeof v === 'string' && v.trim() ? v.trim() : null;
+const toText = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
 
-function parsePrice(v: unknown): number | null {
-  if (typeof v === 'string') logFix('Prices written as text ("₹54,990", "Rs 64,990") converted to numbers');
-  const n = toNum(v);
-  if (!n) {
-    logFix('Listings with a missing or ₹0 price hidden from recommendations');
+function parsePrice(v: unknown) {
+  if (typeof v === 'string') logFix('Prices written as text ("₹54,990", "Rs 64,990") turned into numbers');
+  const price = toNumber(v);
+  if (!price) {
+    logFix('Laptops with no price (or ₹0) left out of the results');
     return null;
   }
-  return n;
+  return price;
 }
 
-function parseWeight(v: unknown): number | null {
-  const n = toNum(v);
-  if (n === null) return null;
-  // No laptop weighs 20+ kg — those values are grams.
-  if (n > 20) {
-    logFix('Weights entered in grams (e.g. 1850) converted to kg');
-    return Math.round(n) / 1000;
+function parseWeight(v: unknown) {
+  const kg = toNumber(v);
+  // Nothing here weighs 20 kg, so a big number means grams.
+  if (kg !== null && kg > 20) {
+    logFix('Weights given in grams (like 1850) turned into kg');
+    return kg / 1000;
   }
-  return n;
+  return kg;
 }
 
-function parseScreen(v: unknown): number | null {
-  if (typeof v === 'number') return v;
-  const n = toNum(v);
-  if (n === null) return null;
-  logFix('Screen sizes written as text ("15.6 inch", "39.6 cm") converted to inches');
-  return typeof v === 'string' && /cm/i.test(v) ? Math.round((n / 2.54) * 10) / 10 : n;
+function parseScreen(v: unknown) {
+  if (typeof v !== 'string') return toNumber(v);
+  logFix('Screen sizes written as text ("15.6 inch", "39.6 cm") turned into inches');
+  const n = toNumber(v);
+  return n !== null && /cm/i.test(v) ? Math.round((n / 2.54) * 10) / 10 : n;
 }
 
 function parseStock(v: unknown): Stock {
-  const s = typeof v === 'string' ? v.toLowerCase().trim() : '';
-  if (v !== 'yes' && v !== 'no') logFix('Stock status written inconsistently ("Yes", "in_stock", "unknown", blank) standardised');
+  if (v !== 'yes' && v !== 'no') logFix('Stock written different ways ("Yes", "in_stock", "unknown", blank) made consistent');
+  const s = String(v).toLowerCase();
   if (s === 'yes' || s === 'in_stock') return 'yes';
   if (s === 'no') return 'no';
   return 'unknown';
 }
 
-function parseWarranty(v: unknown): number | null {
-  if (typeof v === 'number') return v;
-  if (v == null) {
-    logFix('Listings with no warranty info');
-    return null;
-  }
-  const n = toNum(v);
-  if (n === null) return null;
-  logFix('Warranty written as text ("1 year") converted to months');
-  return typeof v === 'string' && /year/i.test(v) ? n * 12 : n;
+function parseWarranty(v: unknown) {
+  if (typeof v !== 'string') return toNumber(v);
+  logFix('Warranty written as text ("1 year") turned into months');
+  const n = toNumber(v);
+  return n !== null && /year/i.test(v) ? n * 12 : n;
 }
 
-function parseYear(v: unknown): number | null {
-  if (typeof v === 'number') return v;
-  if (v == null) return null;
-  logFix('Release dates like "2023-08" reduced to the year');
-  return toNum(v);
+function parseYear(v: unknown) {
+  if (typeof v === 'string') logFix('Release dates like "2023-08" cut down to the year');
+  return toNumber(v);
 }
 
-function parseOs(v: unknown): string {
-  const s = toStr(v) ?? 'Unknown';
-  if (/^mac ?os$/i.test(s) && s !== 'macOS') {
+function parseOs(v: unknown) {
+  const os = toText(v) ?? 'Unknown';
+  if (os === 'Mac OS') {
     logFix('"Mac OS" and "macOS" merged');
     return 'macOS';
   }
-  return s;
+  return os;
 }
 
-function parseCpu(v: unknown): string | null {
-  const s = toStr(v);
-  if (!s) {
-    logFix('Listings with no processor listed');
-    return null;
-  }
-  const short = s.match(/^i([357]) (\d+)th gen$/i);
+function parseCpu(v: unknown) {
+  const cpu = toText(v);
+  const short = cpu?.match(/^i([357]) (\d+)th gen$/i);
   if (short) {
-    logFix('Shorthand CPU names ("i5 12th gen") expanded');
+    logFix('Short CPU names ("i5 12th gen") written out in full');
     return `Intel Core i${short[1]} (${short[2]}th gen)`;
   }
-  return s;
+  return cpu;
 }
 
-const isEntryCpu = (cpu: string | null) => !!cpu && /celeron|mediatek/i.test(cpu);
-const isDedicatedGpu = (gpu: string) => /rtx|gtx/i.test(gpu);
-
-function qualityFlags(l: Omit<Laptop, 'flags'>): Flag[] {
+function findProblems(l: Omit<Laptop, 'flags'>): Flag[] {
   const flags: Flag[] = [];
-  const isApple = l.brand === 'Apple';
-  if (!isApple && (/apple/i.test(l.cpu ?? '') || l.os === 'macOS')) {
-    flags.push({
-      level: 'warn',
-      text: `Listing says ${l.brand} with ${/apple/i.test(l.cpu ?? '') ? 'an Apple chip' : 'macOS'} — that isn't possible, so some specs are wrong. Confirm with the seller.`,
-    });
+  const hasAppleChip = /apple/i.test(l.cpu ?? '');
+
+  if (l.brand !== 'Apple' && (hasAppleChip || l.os === 'macOS')) {
+    const claim = hasAppleChip ? 'an Apple chip' : 'macOS';
+    flags.push({ level: 'warn', text: `Listed as a ${l.brand} with ${claim}, which isn't possible, so some specs are wrong. Check with the seller.` });
   }
-  if (isEntryCpu(l.cpu) && isDedicatedGpu(l.gpu)) {
-    flags.push({
-      level: 'warn',
-      text: `An entry-level ${l.cpu} paired with ${l.gpu} graphics is very unusual — specs may be mis-listed.`,
-    });
+  if (/celeron|mediatek/i.test(l.cpu ?? '') && /rtx/i.test(l.gpu)) {
+    flags.push({ level: 'warn', text: `A basic ${l.cpu} with ${l.gpu} graphics is an odd pairing. The specs may be listed wrong.` });
   }
-  if (isApple && l.price !== null && l.price < 40000) {
-    flags.push({
-      level: 'warn',
-      text: 'Price is far below what this MacBook usually sells for — confirm it is new and genuine before paying.',
-    });
+  if (l.brand === 'Apple' && l.price !== null && l.price < 40000) {
+    flags.push({ level: 'warn', text: 'This price is far below what this MacBook normally sells for. Make sure it is new and genuine before paying.' });
   }
-  if (l.reviewCount < 50) {
-    flags.push({
-      level: 'info',
-      text: `Only ${l.reviewCount} review${l.reviewCount === 1 ? '' : 's'} — the star rating isn't reliable yet.`,
-    });
-  }
-  if (l.batteryHrs === null) flags.push({ level: 'info', text: 'Battery life not listed by the seller.' });
-  if (l.stock === 'unknown') flags.push({ level: 'info', text: 'Stock not confirmed — check before you plan around it.' });
-  if (l.warrantyMonths === null) flags.push({ level: 'info', text: 'Warranty not listed — ask the seller.' });
+
+  if (l.reviewCount < 50) flags.push({ level: 'info', text: `Only ${l.reviewCount} reviews so far, so the star rating doesn't mean much yet.` });
+  if (l.batteryHrs === null) flags.push({ level: 'info', text: "Battery life isn't listed." });
+  if (l.stock === 'unknown') flags.push({ level: 'info', text: "Stock isn't confirmed. Check before you count on it." });
+  if (l.warrantyMonths === null) flags.push({ level: 'info', text: "Warranty isn't listed. Ask the seller." });
+
   return flags;
 }
 
-function normalize(r: Raw): Laptop {
-  if (r.specs) logFix('RAM/storage/weight nested under "specs" flattened');
-  const spec = (k: string) => (r[k] !== undefined ? r[k] : r.specs?.[k]);
-  if (r.battery_hrs == null) logFix('Listings with no battery life');
+function normalize(raw: RawLaptop): Laptop {
+  if (raw.specs) logFix('RAM, storage and weight moved out of a nested "specs" field');
+  const spec = (key: string) => raw[key] ?? raw.specs?.[key];
 
-  const brand = toStr(r.brand) ?? 'Unknown';
-  const model = toStr(r.model) ?? 'Unknown';
-  const base = {
-    id: Number(r.id),
+  const brand = toText(raw.brand) ?? 'Unknown';
+  const model = toText(raw.model) ?? '';
+
+  const laptop = {
+    id: Number(raw.id),
     brand,
     model,
-    name: `${brand} ${model}`,
-    price: parsePrice(r.price),
-    ramGb: toNum(spec('ram_gb')),
-    storageGb: toNum(spec('storage_gb')),
+    name: `${brand} ${model}`.trim(),
+    price: parsePrice(raw.price),
+    ramGb: toNumber(spec('ram_gb')),
+    storageGb: toNumber(spec('storage_gb')),
     weightKg: parseWeight(spec('weight_kg')),
-    batteryHrs: toNum(r.battery_hrs),
-    rating: toNum(r.rating),
-    reviewCount: toNum(r.review_count) ?? 0,
-    review: toStr(r.review) ?? '',
-    stock: parseStock(r.in_stock),
-    cpu: parseCpu(r.cpu),
-    gpu: toStr(r.gpu) ?? 'Integrated',
-    screenIn: parseScreen(r.screen_in),
-    refreshHz: toNum(r.refresh_hz),
-    os: parseOs(r.os),
-    ports: toStr(r.ports),
-    warrantyMonths: parseWarranty(r.warranty_months),
-    releaseYear: parseYear(r.release_year),
-    seller: toStr(r.seller) ?? 'Unknown seller',
-    discountPct: toNum(r.discount_pct),
-    colour: toStr(r.colour) ?? '',
-    backlit: typeof r.backlit_keyboard === 'boolean' ? r.backlit_keyboard : null,
-    sku: toStr(r.sku) ?? '',
+    batteryHrs: toNumber(raw.battery_hrs),
+    rating: toNumber(raw.rating),
+    reviewCount: toNumber(raw.review_count) ?? 0,
+    review: toText(raw.review) ?? '',
+    stock: parseStock(raw.in_stock),
+    cpu: parseCpu(raw.cpu),
+    gpu: toText(raw.gpu) ?? 'Integrated',
+    screenIn: parseScreen(raw.screen_in),
+    refreshHz: toNumber(raw.refresh_hz),
+    os: parseOs(raw.os),
+    ports: toText(raw.ports),
+    warrantyMonths: parseWarranty(raw.warranty_months),
+    releaseYear: parseYear(raw.release_year),
+    seller: toText(raw.seller) ?? 'Unknown seller',
+    discountPct: toNumber(raw.discount_pct),
+    colour: toText(raw.colour) ?? '',
+    backlit: typeof raw.backlit_keyboard === 'boolean' ? raw.backlit_keyboard : null,
+    sku: toText(raw.sku) ?? '',
   };
-  return { ...base, flags: qualityFlags(base) };
+
+  return { ...laptop, flags: findProblems(laptop) };
 }
 
-export const laptops: Laptop[] = (rawData as Raw[]).map(normalize);
+export const laptops = (rawData as RawLaptop[]).map(normalize);
+export const pricedLaptops = laptops.filter((l) => l.price !== null);
+export const unpricedLaptops = laptops.filter((l) => l.price === null);
 
-/** Human-readable list of what was cleaned, with counts. */
-export const cleaningLog = [...fixCounts.entries()].map(([note, count]) => ({ note, count }));
-
-export const listedLaptops = laptops.filter((l) => l.price !== null);
-export const unlistedLaptops = laptops.filter((l) => l.price === null);
+export const cleaningLog = [...fixCounts].map(([note, count]) => ({ note, count }));
